@@ -1,0 +1,45 @@
+# Illustrative patch (reference only — paths are relative to the shader source tree)
+#
+# Applies per-channel brightness compensation to lit-material pixel shaders.
+# The exact gain vector must be derived from measurements on the target device;
+# the values below are the ones determined for the case study in README.md.
+
+--- a/opengl/standard/standard_lightdiffuseambientps.ps.glsl
++++ b/opengl/standard/standard_lightdiffuseambientps.ps.glsl
+@@
+-	fragColor = finalColor;
++	fragColor = vec4(finalColor.rgb * vec3(2.54, 2.30, 2.06), finalColor.a);
+
+--- a/opengl/standard/standard_lightdiffuseps.ps.glsl
++++ b/opengl/standard/standard_lightdiffuseps.ps.glsl
+@@
+-	fragColor = finalColor;
++	fragColor = vec4(finalColor.rgb * vec3(2.54, 2.30, 2.06), finalColor.a);
+
+--- a/opengl/terrainlowquality/terrainlowquality_lightdiffuseps.ps.glsl
++++ b/opengl/terrainlowquality/terrainlowquality_lightdiffuseps.ps.glsl
+@@
+-	) * alpha : vec3(0.0, 0.0, 0.0));
++	) * alpha * vec3(2.54, 2.30, 2.06) : vec3(0.0, 0.0, 0.0));
+
+--- a/opengl/foliage/foliage_lightdiffuseambientps.ps.glsl
++++ b/opengl/foliage/foliage_lightdiffuseambientps.ps.glsl
+@@
+-	fragColor = vec4(color, baseMap.a);
++	fragColor = vec4(color * vec3(2.54, 2.30, 2.06), baseMap.a);
+
+--- a/opengl/grass/grass_lightdiffuseambientps.ps.glsl
++++ b/opengl/grass/grass_lightdiffuseambientps.ps.glsl
+@@
+-	fragColor = vec4(baseMap.rgb * lighting, baseMap.a);
++	fragColor = vec4(baseMap.rgb * lighting * vec3(2.54, 2.30, 2.06), baseMap.a);
+
+# Selection highlight: keep the gain away from the additive glow.
+--- a/opengl/standard/standard_lightdiffuseambientps.ps.glsl
++++ b/opengl/standard/standard_lightdiffuseambientps.ps.glsl
+@@
+ #ifdef GLOW
+ 	lowp vec4 glowMap = texture(sampler3, vs_effectTexCoord);
+-	finalColor.rgb += glowMap.rgb * glowMap.a;
++	finalColor.rgb += glowMap.rgb * glowMap.a * 0.42;
+ #endif
