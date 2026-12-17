@@ -1,0 +1,325 @@
+--- a/opengl/foliage/foliage_lightdiffuseambientps.ps.glsl
++++ b/opengl/foliage/foliage_lightdiffuseambientps.ps.glsl
+@@ -6,12 +6,12 @@
+ in mediump vec2 vs_baseTexCoord;
+ in mediump vec3 vs_wsPosition;
+ in lowp vec4 vs_wsNormal_fogValue;
+-in mediump vec3 vs_shadowTexCoord;
++in highp vec3 vs_shadowTexCoord;
+ 
+ out lowp vec4 fragColor;
+ 
+ uniform lowp sampler2D sampler0; // baseSampler
+-uniform lowp sampler2DShadow sampler1;
++uniform highp sampler2DShadow sampler1;
+ 
+ #ifdef TRANSPARENT
+ uniform lowp float alphaMaskValue;
+@@ -35,7 +35,7 @@
+ 		vec4(fogColor, vs_wsNormal_fogValue.a),
+ 		ambient, baseMap.rgb
+ 	);
+-	fragColor = vec4(color, baseMap.a);
++	fragColor = vec4(color * vec3(2.24, 2.02, 1.81), baseMap.a);
+ 
+ #ifdef TRANSPARENT
+ 	fragColor.a = alphaMaskValue;
+--- a/opengl/foliage/foliage_plightdiffusevs.vs.glsl
++++ b/opengl/foliage/foliage_plightdiffusevs.vs.glsl
+@@ -9,7 +9,7 @@
+ out	mediump vec2 vs_baseTexCoord;
+ out highp vec3 vs_wsPosition;
+ out lowp vec4 vs_wsNormal_fogValue;
+-out mediump vec3 vs_shadowTexCoord;
++out highp vec3 vs_shadowTexCoord;
+ 
+ uniform highp mat4 objectToWorldMatrix;
+ uniform highp float time;
+--- a/opengl/global.glsl
++++ b/opengl/global.glsl
+@@ -8,6 +8,11 @@
+ 
+ #ifdef GL_ES
+     precision highp float;
++    // Mali: sampler precision is NOT covered by `precision highp float`.
++    // Default sampler2DShadow precision is lowp, which Mali implements as fp16,
++    // making depth comparisons fail. Force highp explicitly.
++    precision highp sampler2DShadow;
++    precision highp sampler2D;
+ #else
+     #define lowp
+     #define mediump
+@@ -109,7 +114,7 @@
+ lowp vec3 getLightFromOsPosition(
+     const highp vec3 osPosition, 
+     const lowp vec3 osNormal, 
+-    mediump sampler2DShadow shadowSampler, 
++    highp sampler2DShadow shadowSampler, 
+     const highp float _shadowBias, 
+     highp mat4 _objectToWorldMatrix, 
+     highp mat4 _objectToWorldToShadowMatrix) {
+@@ -144,7 +149,7 @@
+ 	return accumLightColor;
+ }
+ 
+-lowp vec3 getLightFromWsPosition(const mediump vec3 wsPosition, const lowp vec3 wsNormal, mediump sampler2DShadow shadowSampler, const mediump vec3 shadowTexCoord) {
++lowp vec3 getLightFromWsPosition(const mediump vec3 wsPosition, const lowp vec3 wsNormal, highp sampler2DShadow shadowSampler, const highp vec3 shadowTexCoord) {
+     lowp vec3 accumLightColor = vec3(0.0);
+ 	if (lightPosition[0].a > 0.0) {
+ 		// Directional light
+@@ -163,7 +168,7 @@
+     return accumLightColor;
+ }
+ 
+-lowp vec3 getFinalFromWsPosition(const mediump vec3 wsPosition, const lowp vec3 wsNormal, mediump sampler2DShadow shadowSampler, const mediump vec3 shadowTexCoord, const lowp vec4 fog, const lowp vec3 ambient, const lowp vec3 baseColor) {
++lowp vec3 getFinalFromWsPosition(const mediump vec3 wsPosition, const lowp vec3 wsNormal, highp sampler2DShadow shadowSampler, const highp vec3 shadowTexCoord, const lowp vec4 fog, const lowp vec3 ambient, const lowp vec3 baseColor) {
+ 	lowp vec3 diffuse = vec3(0.0, 0.0, 0.0);
+ 	if (fog.a < 0.9) {
+ 		diffuse = getLightFromWsPosition(wsPosition, wsNormal, shadowSampler, shadowTexCoord);
+--- a/opengl/grass/grass_lightdiffuseambientps.ps.glsl
++++ b/opengl/grass/grass_lightdiffuseambientps.ps.glsl
+@@ -8,7 +8,7 @@
+ out vec4 fragColor;
+ 
+ uniform lowp sampler2D sampler0;
+-uniform lowp sampler2DShadow sampler1;
++uniform highp sampler2DShadow sampler1;
+ 
+ ALPHA_TEST_VAR
+ 
+@@ -29,7 +29,7 @@
+ 		lighting += diffuse;
+ 	}
+ 
+-	fragColor = vec4(baseMap.rgb * lighting, baseMap.a);
++	fragColor = vec4(baseMap.rgb * lighting * vec3(2.24, 2.02, 1.81), baseMap.a);
+ 
+ 	ALPHA_TEST(fragColor.a);
+ }
+--- a/opengl/standard/standard_ambientps.ps.glsl
++++ b/opengl/standard/standard_ambientps.ps.glsl
+@@ -51,9 +51,9 @@
+ #ifdef GLOW
+ 	lowp vec4 glowMap = texture(sampler1, vs_effectTexCoord);
+ 	#ifdef BLENDED
+-		finalColor.rgb += glowMap.rgb * glowMap.a * blendedGlobalFadeFactor;
++		finalColor.rgb += glowMap.rgb * glowMap.a * blendedGlobalFadeFactor * 0.42;
+ 	#else
+-		finalColor.rgb += glowMap.rgb * glowMap.a;
++		finalColor.rgb += glowMap.rgb * glowMap.a * 0.42;
+ 	#endif
+ #endif
+ 
+@@ -82,5 +82,5 @@
+ 	finalColor.a = iceyAlphaMultiplier;
+ #endif
+ 	ALPHA_TEST(finalColor.a);
+-	fragColor = finalColor;
++	fragColor = vec4(finalColor.rgb * vec3(2.24, 2.02, 1.81), finalColor.a);
+ }
+--- a/opengl/standard/standard_highlightps.ps.glsl
++++ b/opengl/standard/standard_highlightps.ps.glsl
+@@ -23,5 +23,5 @@
+ 		finalHighlight *= vs_vertexColorAlpha;
+ 	#endif
+ 
+-	fragColor = vec4(highlightColor.rgb, finalHighlight * highlightColor.a * baseMap.a);
++	fragColor = vec4(highlightColor.rgb, finalHighlight * highlightColor.a * baseMap.a * 0.4); // soften hover highlight (Mali calibration)
+ }
+--- a/opengl/standard/standard_lightdiffuseambientps.ps.glsl
++++ b/opengl/standard/standard_lightdiffuseambientps.ps.glsl
+@@ -18,7 +18,7 @@
+ out lowp vec4 fragColor;
+ 
+ uniform lowp sampler2D sampler0;
+-uniform lowp sampler2DShadow sampler1;
++uniform highp sampler2DShadow sampler1;
+ #ifdef GLOW
+ uniform lowp sampler2D sampler3;
+ #endif
+@@ -67,7 +67,7 @@
+ 
+ #ifdef GLOW
+ 	lowp vec4 glowMap = texture(sampler3, vs_effectTexCoord);
+-	finalColor.rgb += glowMap.rgb * glowMap.a;
++	finalColor.rgb += glowMap.rgb * glowMap.a * 0.42;
+ #endif
+ 
+ #ifdef ICEY
+@@ -108,5 +108,11 @@
+ 
+ 	finalColor.rgb = mix(finalColor.rgb, fogColor, vs_ambient_fogValue.a);
+ 
+-	fragColor = finalColor;
++	// Mali compensation + soft highlight shoulder (avoid clipping bright white cloth)
++	vec3 tqOut = finalColor.rgb * vec3(2.24, 2.02, 1.81);
++	const float tqT = 0.66;
++	const float tqA = 0.85;
++	vec3 tqComp = vec3(tqA) - vec3(tqA - tqT) * exp(-(tqOut - vec3(tqT)) / (tqA - tqT));
++	tqOut = mix(tqOut, tqComp, step(vec3(tqT), tqOut));
++	fragColor = vec4(tqOut, finalColor.a);
+ }
+--- a/opengl/standard/standard_lightdiffuseps.ps.glsl
++++ b/opengl/standard/standard_lightdiffuseps.ps.glsl
+@@ -14,7 +14,7 @@
+ out lowp vec4 fragColor;
+ 
+ uniform lowp sampler2D sampler0;
+-uniform lowp sampler2DShadow sampler1;
++uniform highp sampler2DShadow sampler1;
+ 
+ #ifdef DISSOLVE
+ 	uniform mediump float dissolveValue;
+@@ -82,5 +82,5 @@
+ 	#endif
+ #endif
+ 	ALPHA_TEST(finalColor.a);
+-	fragColor = finalColor;
++	fragColor = vec4(finalColor.rgb * vec3(2.24, 2.02, 1.81), finalColor.a);
+ }
+--- a/opengl/standard/standard_lightsimpleambientps.ps.glsl
++++ b/opengl/standard/standard_lightsimpleambientps.ps.glsl
+@@ -55,7 +55,7 @@
+ 
+ #ifdef GLOW
+ 	lowp vec4 glowMap = texture(sampler3, vs_glowTexCoord);
+-	finalColor.rgb += glowMap.rgb * glowMap.a;
++	finalColor.rgb += glowMap.rgb * glowMap.a * 0.42;
+ #endif
+ 
+ #ifdef ENVMAP
+@@ -95,7 +95,7 @@
+ 	fragColor = vec4(finalColor.rgb, finalColor.a * blendedGlobalFadeFactor);
+ #else
+ 	clip(finalColor.a - clipValue);
+-	fragColor = finalColor;
++	fragColor = vec4(finalColor.rgb * vec3(2.24, 2.02, 1.81), finalColor.a);
+ #endif
+ 	//ALPHA_TEST(fragColor.a);
+ 	if (fragColor.a < alphaValue) discard;
+--- a/opengl/standard/standard_lightsimpleps.ps.glsl
++++ b/opengl/standard/standard_lightsimpleps.ps.glsl
+@@ -74,7 +74,7 @@
+ 	fragColor = vec4(finalColor.rgb * baseMap.a, finalColor.a * blendedGlobalFadeFactor);
+ #else
+ 	clip(finalColor.a - clipValue);
+-	fragColor = finalColor;
++	fragColor = vec4(finalColor.rgb * vec3(2.24, 2.02, 1.81), finalColor.a);
+ #endif
+ 	//ALPHA_TEST(fragColor.a);
+ 	if (fragColor.a < alphaValue) discard;
+--- a/opengl/terrainlowquality/terrainlowquality_lightdiffuseps.ps.glsl
++++ b/opengl/terrainlowquality/terrainlowquality_lightdiffuseps.ps.glsl
+@@ -11,13 +11,13 @@
+ in highp vec3 vs_wsPosition;
+ in lowp vec4 vs_wsNormal_fogValue;
+ //in lowp vec3 vs_ambient;
+-in mediump vec3 vs_shadowTexCoord;
++in highp vec3 vs_shadowTexCoord;
+ 
+ out lowp vec4 fragColor;
+ 
+ uniform lowp sampler2D sampler0;
+ uniform lowp sampler2D sampler1;
+-uniform lowp sampler2DShadow sampler2;
++uniform highp sampler2DShadow sampler2;
+ 
+ uniform highp mat4 objectToSceneToShadowMatrix;
+ 
+@@ -45,7 +45,10 @@
+ 		sampler2, shadowTexCoord,
+ 		vec4(fogColor, vs_wsNormal_fogValue.a),
+ 		ambient, baseMap.rgb
+-	) * alpha : vec3(0.0, 0.0, 0.0));
++	) * alpha * vec3(2.24, 2.02, 1.81) : vec3(0.0, 0.0, 0.0));
++	// terrain directional light is missing in the engine light uniforms; apply the shadow sample directly
++	lowp float tqShadow = texture(sampler2, shadowTexCoord);
++	fragColor.rgb *= mix(0.45, 1.0, tqShadow);
+ 	
+ 	//fragColor.rgb = fract(vs_shadowTexCoord * 10.0);
+ 	//mediump float alpha = clamp(opacityMapAlpha * 4.0, 0.0, 1.0);
+--- a/opengl/terrainlowquality/terrainlowquality_pshadowfiltervs.vs.glsl
++++ b/opengl/terrainlowquality/terrainlowquality_pshadowfiltervs.vs.glsl
+@@ -8,7 +8,7 @@
+ out mediump vec3 vs_wsPosition;
+ out lowp vec3 vs_ambient;
+ out lowp vec3 vs_wsNormal;
+-out mediump vec3 vs_shadowTexCoord;
++out highp vec3 vs_shadowTexCoord;
+ 
+ uniform highp vec3 objectToSceneMatrix[4];
+ uniform highp mat4 objectToSceneToShadowMatrix;
+--- a/opengl/terrainlowquality/terrainlowquality_shadowfilterps.ps.glsl
++++ b/opengl/terrainlowquality/terrainlowquality_shadowfilterps.ps.glsl
+@@ -6,11 +6,11 @@
+ in mediump vec3 vs_wsPosition;
+ in lowp vec3 vs_ambient;
+ in lowp vec3 vs_wsNormal;
+-in mediump vec3 vs_shadowTexCoord;
++in highp vec3 vs_shadowTexCoord;
+ 
+ out lowp vec4 fragColor;
+ 
+-uniform lowp sampler2DShadow sampler0;
++uniform highp sampler2DShadow sampler0;
+ 
+ void main()
+ {
+--- a/opengl/vertexcolorlayers/vertexcolorlayers_ambientps.ps.glsl
++++ b/opengl/vertexcolorlayers/vertexcolorlayers_ambientps.ps.glsl
+@@ -31,7 +31,7 @@
+ void main()
+ {
+ 	lowp vec4 baseMap = texture(sampler0, vs_baseTexCoord);
+-	lowp vec4 finalColor = vec4(vs_light.rgb * baseMap.rgb, baseMap.a);
++	lowp vec4 finalColor = vec4(vs_light.rgb * baseMap.rgb * vec3(2.24, 2.02, 1.81), baseMap.a);
+ 
+ #ifdef GLOW
+ 	lowp vec4 glowMap = texture(sampler1, vs_effectTexCoord);
+--- a/opengl/vertexcolorlayers/vertexcolorlayers_lightdiffuseambientps.ps.glsl
++++ b/opengl/vertexcolorlayers/vertexcolorlayers_lightdiffuseambientps.ps.glsl
+@@ -17,7 +17,7 @@
+ out lowp vec4 fragColor;
+ 
+ uniform lowp sampler2D sampler0;
+-uniform lowp sampler2DShadow sampler1;
++uniform highp sampler2DShadow sampler1;
+ #ifdef GLOW
+ uniform lowp sampler2D sampler3;
+ #endif
+@@ -40,7 +40,7 @@
+ 	lowp vec4 finalColor = texture(sampler0, vs_baseTexCoord);
+ 	lowp float shadow = texture(sampler1, vs_shadowTexCoord);
+ 	lowp vec3 diffuse = clamp(vs_light.a * lightColor[0].rgb, 0.0, 1.0);
+-	finalColor.rgb *= vec3(diffuse * shadow + vs_light.rgb);
++	finalColor.rgb *= vec3(diffuse * shadow + vs_light.rgb) * vec3(2.24, 2.02, 1.81);
+ 
+ #ifdef GLOW
+ 	lowp vec4 glowMap = texture(sampler3, vs_effectTexCoord);
+--- a/opengl/vertexcolorlayers/vertexcolorlayers_lightdiffuseps.ps.glsl
++++ b/opengl/vertexcolorlayers/vertexcolorlayers_lightdiffuseps.ps.glsl
+@@ -4,7 +4,7 @@
+ //	-> Standard_pLightDiffuseVS
+ 
+ in mediump vec2 vs_baseTexCoord;
+-in mediump vec3 vs_shadowTexCoord;
++in highp vec3 vs_shadowTexCoord;
+ 
+ #ifdef DISSOLVE
+ 	in mediump vec2 vs_effectTexCoord;
+@@ -14,7 +14,7 @@
+ out lowp vec4 fragColor;
+ 
+ uniform lowp sampler2D sampler0;
+-uniform lowp sampler2DShadow sampler1;
++uniform highp sampler2DShadow sampler1;
+ 
+ #ifdef DISSOLVE
+ 	uniform mediump float dissolveValue;
+@@ -62,5 +62,5 @@
+ 	#endif
+ #endif
+ 	ALPHA_TEST(finalColor.a);
+-	fragColor = finalColor;
++	fragColor = vec4(finalColor.rgb * vec3(2.24, 2.02, 1.81), finalColor.a);
+ }
